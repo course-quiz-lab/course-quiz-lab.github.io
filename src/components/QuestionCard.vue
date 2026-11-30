@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { QuestionItem } from '../types/bank';
+import AiAnalysisBlock from './AiAnalysisBlock.vue';
 import StatusPill from './StatusPill.vue';
 
 const props = defineProps<{
@@ -12,6 +13,10 @@ const props = defineProps<{
   answerText: string;
   /** 错题本等列表场景：缩小内边距与字号，作答页保持默认密度 */
   dense?: boolean;
+  /** 来源题库：多题库组卷时在题头注明该题来自哪个题库 */
+  sourceName?: string;
+  /** 用户当前所选：内置解析缺失时供「AI 解析」构造请求 */
+  aiSelected?: string[];
 }>();
 
 const name = computed(
@@ -41,6 +46,13 @@ const hasIndex = computed(() => props.index !== undefined);
           <span class="text-dimmed">/</span>
         </template>
         <span class="text-muted">{{ name }}</span>
+        <template v-if="sourceName">
+          <span class="text-dimmed">·</span>
+          <span class="inline-flex min-w-0 items-center gap-1 text-muted">
+            <UIcon name="i-lucide-library" class="size-3.5 shrink-0" />
+            <span class="truncate">{{ sourceName }}</span>
+          </span>
+        </template>
       </div>
       <StatusPill :status="status" class="shrink-0" />
     </div>
@@ -93,5 +105,14 @@ const hasIndex = computed(() => props.index !== undefined);
         <span class="text-default">{{ question.difficulty }}</span>
       </div>
     </div>
+
+    <!-- 内置解析缺失时提供 AI 解析（仅判分后随 showFeedback 出现） -->
+    <AiAnalysisBlock
+      v-if="showFeedback && !question.analysis"
+      :question="question"
+      :selected="aiSelected ?? []"
+      :dense="dense"
+      :class="dense ? 'mt-3' : 'mt-5'"
+    />
   </UCard>
 </template>

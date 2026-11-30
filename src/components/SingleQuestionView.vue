@@ -11,6 +11,10 @@ import { useAttemptStore } from '../stores/attempt';
 import { usePaperStore } from '../stores/paper';
 import { isMultiSelectType } from '../types/core';
 import { formatAnswerText } from '../utils/answer';
+import {
+  paperHasMultipleBanks,
+  paperQuestionBankName,
+} from '../utils/questionSource';
 import { evaluateStatus } from '../utils/scoring';
 import QuestionCard from './QuestionCard.vue';
 import QuestionOptions from './QuestionOptions.vue';
@@ -65,6 +69,14 @@ const status = computed(() => {
 const answerText = computed(() =>
   question.value ? formatAnswerText(question.value) : '',
 );
+
+/** 练习模式下、试卷由多个题库合并生成时，逐题注明来源题库 */
+const sourceName = computed(() => {
+  if (!paper.value || !question.value) return undefined;
+  if (attempt.value?.mode !== 'practice') return undefined;
+  if (!paperHasMultipleBanks(paper.value)) return undefined;
+  return paperQuestionBankName(paper.value, question.value.id);
+});
 
 function answerStatusForQuestion(questionId: string) {
   const q = questions.value.find((q) => q.id === questionId);
@@ -293,6 +305,8 @@ onBeforeUnmount(() => {
         :status="status"
         :showFeedback="showFeedback"
         :answerText="answerText"
+        :source-name="sourceName"
+        :ai-selected="answerState?.selected ?? []"
       >
         <QuestionOptions
           :question="question"

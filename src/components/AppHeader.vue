@@ -23,6 +23,7 @@ const links = [
   { label: '导入题库', icon: 'i-lucide-download', to: '/import' },
   { label: '错题本', icon: 'i-lucide-book-open', to: '/wrong-questions' },
   { label: '题库管理', icon: 'i-lucide-database', to: '/banks/manage' },
+  { label: '设置', icon: 'i-lucide-settings', to: '/settings' },
 ];
 </script>
 

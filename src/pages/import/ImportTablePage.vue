@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
 import ExcelMappingPanel from '../../components/ExcelMappingPanel.vue';
+import { useFileDrop } from '../../composables/useFileDrop';
 import { useImportStore } from '../../stores/import';
 import type { Bank, QuestionItem } from '../../types/quiz';
 import { buildPreviewData, readExcelFile } from '../../utils/excel';
 
 const router = useRouter();
 const importStore = useImportStore();
+const toast = useToast();
 
-async function handleExcelFileChange(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file) return;
+async function processExcelFile(file: File) {
+  if (importStore.isLoading) return;
 
   importStore.fileName = file.name;
   importStore.isLoading = true;
@@ -30,6 +30,41 @@ async function handleExcelFileChange(event: Event) {
     importStore.isLoading = false;
   }
 }
+
+async function handleExcelFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  // 清空后同一个文件再次选择也能触发 change
+  input.value = '';
+  if (!file) return;
+  await processExcelFile(file);
+}
+
+const EXCEL_MIME_TYPES = [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+];
+
+const {
+  isDragging: isExcelDragging,
+  onDragEnter: onExcelDragEnter,
+  onDragOver: onExcelDragOver,
+  onDragLeave: onExcelDragLeave,
+  onDrop: onExcelDrop,
+} = useFileDrop({
+  accept: (file) =>
+    /\.(xlsx|xls)$/i.test(file.name) || EXCEL_MIME_TYPES.includes(file.type),
+  onFile: processExcelFile,
+  onReject: (file) => {
+    toast.add({
+      title: '文件格式不支持',
+      description: `「${file.name}」不是 Excel 文件，请拖入 .xlsx 或 .xls 文件`,
+      icon: 'i-lucide-circle-alert',
+      color: 'warning',
+      duration: 2500,
+    });
+  },
+});
 
 function handleExcelParsed(result: ReturnType<typeof buildPreviewData>) {
   importStore.errors = result.errors;
@@ -81,16 +116,28 @@ function confirmExcelPreview() {
         </div>
       </template>
 
-      <!-- Upload -->
+      <!-- Upload（支持拖拽） -->
       <div
         v-if="!importStore.excelData"
-        class="rounded-xl border border-dashed border-default bg-elevated px-4 py-8 text-center"
+        class="rounded-xl border border-dashed px-4 py-8 text-center transition-colors duration-150"
+        :class="
+          isExcelDragging
+            ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+            : 'border-default bg-elevated'
+        "
+        @dragenter.prevent="onExcelDragEnter"
+        @dragover.prevent="onExcelDragOver"
+        @dragleave="onExcelDragLeave"
+        @drop.prevent="onExcelDrop"
       >
         <UIcon
           name="i-lucide-file-spreadsheet"
-          class="mx-auto size-8 text-muted"
+          class="mx-auto size-8"
+          :class="isExcelDragging ? 'text-primary' : 'text-muted'"
         />
-        <p class="mt-3 text-sm font-medium text-highlighted">选择 Excel 文件</p>
+        <p class="mt-3 text-sm font-medium text-highlighted">
+          {{ isExcelDragging ? '松开即可导入' : '选择或拖拽 Excel 文件' }}
+        </p>
         <p class="mt-1 text-xs text-muted">支持 .xlsx 和 .xls 格式</p>
 
         <!-- 保留原生 file input：UFileUpload 会改变为拖拽/受控模型交互 -->

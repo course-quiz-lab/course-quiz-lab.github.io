@@ -37,6 +37,7 @@ const attemptModeText = computed(() =>
     :status="status"
     :show-feedback="true"
     :answer-text="answerText"
+    :ai-selected="selected"
     dense
   >
     <template #meta>

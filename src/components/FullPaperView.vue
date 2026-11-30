@@ -5,6 +5,10 @@ import { usePaperStore } from '../stores/paper';
 import type { QuestionType } from '../types/core';
 import { isMultiSelectType } from '../types/core';
 import { formatAnswerText } from '../utils/answer';
+import {
+  paperHasMultipleBanks,
+  paperQuestionBankName,
+} from '../utils/questionSource';
 import { evaluateStatus } from '../utils/scoring';
 import QuestionCard from './QuestionCard.vue';
 import QuestionOptions from './QuestionOptions.vue';
@@ -58,6 +62,19 @@ function answerStatus(questionId: string) {
 function answerText(questionId: string) {
   const question = resolveQuestion(questionId);
   return question ? formatAnswerText(question) : '';
+}
+
+/** 练习模式 + 多题库组卷时，逐题注明来源题库 */
+const showBankSource = computed(
+  () =>
+    attempt.value?.mode === 'practice' &&
+    !!paper.value &&
+    paperHasMultipleBanks(paper.value),
+);
+
+function sourceName(questionId: string) {
+  if (!showBankSource.value || !paper.value) return undefined;
+  return paperQuestionBankName(paper.value, questionId);
 }
 
 function showFeedback(questionId: string) {
@@ -147,6 +164,8 @@ function scrollToQuestion(index: number) {
         :status="answerStatus(question.id)"
         :showFeedback="showFeedback(question.id)"
         :answerText="answerText(question.id)"
+        :source-name="sourceName(question.id)"
+        :ai-selected="attempt.answers[question.id]?.selected ?? []"
       >
         <QuestionOptions
           :question="resolveQuestion(question.id) ?? question"

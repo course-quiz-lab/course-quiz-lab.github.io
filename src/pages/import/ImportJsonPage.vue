@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { useFileDrop } from '../../composables/useFileDrop';
 import { useImportStore } from '../../stores/import';
 import { validateBankSchema } from '../../utils/validation';
 
@@ -102,17 +103,45 @@ async function consumeJson(
   }
 }
 
-async function handleFileChange(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file) return;
-
+async function processJsonFile(file: File) {
+  if (importStore.isLoading) return;
   importStore.fileName = file.name;
   await consumeJson(
     () => file.text(),
     '文件解析失败，请确认是有效的 JSON 格式。',
   );
 }
+
+async function handleFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  // 清空后同一个文件再次选择也能触发 change（例如改好 JSON 后重传）
+  input.value = '';
+  if (!file) return;
+  await processJsonFile(file);
+}
+
+const {
+  isDragging: isJsonDragging,
+  onDragEnter: onJsonDragEnter,
+  onDragOver: onJsonDragOver,
+  onDragLeave: onJsonDragLeave,
+  onDrop: onJsonDrop,
+} = useFileDrop({
+  accept: (file) =>
+    file.type === 'application/json' ||
+    file.name.toLowerCase().endsWith('.json'),
+  onFile: processJsonFile,
+  onReject: (file) => {
+    toast.add({
+      title: '文件格式不支持',
+      description: `「${file.name}」不是 JSON 文件，请拖入 .json 文件`,
+      icon: 'i-lucide-circle-alert',
+      color: 'warning',
+      duration: 2500,
+    });
+  },
+});
 
 async function importFromUrl() {
   const url = importStore.importUrl.trim();
@@ -159,13 +188,28 @@ async function importFromUrl() {
         />
       </UFieldGroup>
 
-      <!-- 方式一：上传本地 JSON 文件 -->
+      <!-- 方式一：上传本地 JSON 文件（支持拖拽） -->
       <div
         v-if="mode === 'upload'"
-        class="mt-4 rounded-xl border border-dashed border-default bg-elevated px-4 py-8 text-center"
+        class="mt-4 rounded-xl border border-dashed px-4 py-8 text-center transition-colors duration-150"
+        :class="
+          isJsonDragging
+            ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+            : 'border-default bg-elevated'
+        "
+        @dragenter.prevent="onJsonDragEnter"
+        @dragover.prevent="onJsonDragOver"
+        @dragleave="onJsonDragLeave"
+        @drop.prevent="onJsonDrop"
       >
-        <UIcon name="i-lucide-file-json" class="mx-auto size-8 text-muted" />
-        <p class="mt-3 text-sm font-medium text-highlighted">选择 JSON 文件</p>
+        <UIcon
+          name="i-lucide-file-json"
+          class="mx-auto size-8"
+          :class="isJsonDragging ? 'text-primary' : 'text-muted'"
+        />
+        <p class="mt-3 text-sm font-medium text-highlighted">
+          {{ isJsonDragging ? '松开即可导入' : '选择或拖拽 JSON 文件' }}
+        </p>
         <p class="mt-1 text-xs text-muted">支持符合 schema 的题库 JSON</p>
 
         <!-- 保留原生 file input：UFileUpload 会改变为拖拽/受控模型交互 -->

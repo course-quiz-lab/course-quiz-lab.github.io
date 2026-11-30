@@ -104,6 +104,12 @@ const router = createRouter({
       component: () => import('../pages/GlobalWrongReviewPage.vue'),
       meta: { title: '错题本' },
     },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../pages/SettingsPage.vue'),
+      meta: { title: '设置', back: '/' },
+    },
   ],
   scrollBehavior() {
     return { top: 0 };

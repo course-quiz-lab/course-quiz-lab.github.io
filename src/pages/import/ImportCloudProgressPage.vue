@@ -227,7 +227,7 @@ function statusIcon(status: DownloadQueueItem['status']) {
 
       <div class="mt-6 flex justify-center gap-3">
         <UButton
-          :disabled="!isProcessing && isCancelled"
+          :disabled="!isProcessing"
           icon="i-lucide-square"
           variant="outline"
           color="neutral"

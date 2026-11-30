@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AiAnalysisBlock from './AiAnalysisBlock.vue';
 import StatusPill from './StatusPill.vue';
 import type { QuestionItem } from '../types/bank';
 import type { QuestionType } from '../types/core';
@@ -109,5 +110,12 @@ function userSelectedFormat(question: QuestionItem, selected: string[]) {
       <span class="mb-1 block font-medium text-highlighted">解析</span>
       {{ question.analysis }}
     </div>
+    <AiAnalysisBlock
+      v-else
+      :question="question"
+      :selected="selectedAnswer"
+      dense
+      class="mt-3"
+    />
   </UCard>
 </template>

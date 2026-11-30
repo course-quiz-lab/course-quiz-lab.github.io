@@ -2,14 +2,9 @@ import { openDB, type DBSchema } from 'idb';
 import { toRaw } from 'vue';
 import { ensureUniqueQuestionIds } from './questionIds';
 import type { AttemptState } from '../types/quiz';
-import type { Bank, BankMeta } from '../types/bank';
+import type { Bank, BankMeta, BankMetaEntry } from '../types/bank';
 import type { Paper, PaperAttempt } from '../types/quiz';
-
-interface BankMetaEntry {
-  bankId: string;
-  meta: BankMeta;
-  importedAt: number;
-}
+import type { AiAnalysisCacheEntry } from '../types/settings';
 
 interface QuizDb extends DBSchema {
   banks: {
@@ -33,6 +28,10 @@ interface QuizDb extends DBSchema {
     value: PaperAttempt;
     indexes: { 'by-paper': string };
   };
+  'ai-analyses': {
+    key: string;
+    value: AiAnalysisCacheEntry;
+  };
   meta: {
     key: string;
     value: string;
@@ -40,7 +39,7 @@ interface QuizDb extends DBSchema {
 }
 
 const DB_NAME = 'quiz-lab';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const LAST_BANK_KEY = 'last-bank-id';
 
 let dbPromise: ReturnType<typeof openDB<QuizDb>> | null = null;
@@ -68,6 +67,9 @@ function getDb() {
         if (!db.objectStoreNames.contains('paper-attempts')) {
           const paperAttemptsStore = db.createObjectStore('paper-attempts');
           paperAttemptsStore.createIndex('by-paper', 'paperId');
+        }
+        if (!db.objectStoreNames.contains('ai-analyses')) {
+          db.createObjectStore('ai-analyses');
         }
       },
     });
@@ -198,6 +200,12 @@ async function migratePaperQuestionIds(paper: Paper): Promise<Paper> {
   return normalized;
 }
 
+/** 试卷数量（不触发旧试卷 id 迁移） */
+export async function countPapers(): Promise<number> {
+  const db = await getDb();
+  return db.count('papers');
+}
+
 export async function deletePaper(paperId: string) {
   const db = await getDb();
   await db.delete('papers', paperId);
@@ -243,4 +251,100 @@ export async function listPaperAttempts(
 export async function deletePaperAttempt(attemptId: string) {
   const db = await getDb();
   await db.delete('paper-attempts', attemptId);
+}
+
+// ── AI 解析缓存 ──────────────────────────────────────────
+
+export async function getAiAnalysisCache(
+  key: string,
+): Promise<AiAnalysisCacheEntry | undefined> {
+  const db = await getDb();
+  return db.get('ai-analyses', key);
+}
+
+export async function putAiAnalysisCache(entry: AiAnalysisCacheEntry) {
+  const db = await getDb();
+  await db.put(
+    'ai-analyses',
+    JSON.parse(JSON.stringify(toRaw(entry))),
+    entry.key,
+  );
+}
+
+export async function countAiAnalysisCache(): Promise<number> {
+  const db = await getDb();
+  return db.count('ai-analyses');
+}
+
+export async function clearAiAnalysisCacheStore() {
+  const db = await getDb();
+  await db.clear('ai-analyses');
+}
+
+// ── 用户数据备份 ────────────────────────────────────────
+
+export interface DatabaseRecords {
+  banks: { bankId: string; bank: Bank }[];
+  bankMetas: BankMetaEntry[];
+  papers: Paper[];
+  paperAttempts: PaperAttempt[];
+}
+
+/** 读取原始记录（不触发试卷 id 迁移，保证备份与库内数据一致） */
+export async function exportDatabaseRecords(): Promise<DatabaseRecords> {
+  const db = await getDb();
+
+  const bankKeys = await db.getAllKeys('banks');
+  const banks: DatabaseRecords['banks'] = [];
+  for (const key of bankKeys) {
+    const bank = await db.get('banks', key);
+    if (bank) banks.push({ bankId: String(key), bank });
+  }
+
+  return {
+    banks,
+    bankMetas: await db.getAll('bank-metas'),
+    papers: await db.getAll('papers'),
+    paperAttempts: await db.getAll('paper-attempts'),
+  };
+}
+
+const clonePlain = <T>(value: T): T =>
+  JSON.parse(JSON.stringify(toRaw(value))) as T;
+
+/**
+ * 在单个事务中写入备份数据。
+ * merge：同 id 覆盖，保留其余记录；replace：先清空四个 store 再写入。
+ */
+export async function importDatabaseRecords(
+  records: DatabaseRecords,
+  mode: 'merge' | 'replace',
+) {
+  const db = await getDb();
+  const tx = db.transaction(
+    ['banks', 'bank-metas', 'papers', 'paper-attempts'],
+    'readwrite',
+  );
+
+  if (mode === 'replace') {
+    await tx.objectStore('banks').clear();
+    await tx.objectStore('bank-metas').clear();
+    await tx.objectStore('papers').clear();
+    await tx.objectStore('paper-attempts').clear();
+  }
+
+  for (const { bankId, bank } of records.banks) {
+    await tx.objectStore('banks').put(clonePlain(bank), bankId);
+  }
+  for (const meta of records.bankMetas) {
+    await tx.objectStore('bank-metas').put(clonePlain(meta), meta.bankId);
+  }
+  for (const paper of records.papers) {
+    await tx.objectStore('papers').put(clonePlain(paper), paper.id);
+  }
+  for (const attempt of records.paperAttempts) {
+    await tx.objectStore('paper-attempts').put(clonePlain(attempt), attempt.id);
+  }
+
+  await tx.done;
 }

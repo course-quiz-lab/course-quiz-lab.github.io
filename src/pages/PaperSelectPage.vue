@@ -10,6 +10,7 @@ import type { Paper, PaperAttempt } from '../types/quiz';
 import {
   deletePaper,
   deletePaperAttempt,
+  listBankMetas,
   listPaperAttempts,
   listPapers,
 } from '../utils/idb';
@@ -21,11 +22,18 @@ const paperStore = usePaperStore();
 const papers = ref<Paper[]>([]);
 const selectedPaperId = ref<string | null>(null);
 const isLoading = ref(true);
+/** 是否已导入题库：没有题库时「直接创建」无从选题，入口直接隐藏 */
+const hasBanks = ref(false);
 
 const attemptsByPaper = ref<Record<string, PaperAttempt[]>>({});
 
 onMounted(async () => {
-  papers.value = await listPapers();
+  const [paperList, bankMetas] = await Promise.all([
+    listPapers(),
+    listBankMetas(),
+  ]);
+  papers.value = paperList;
+  hasBanks.value = bankMetas.length > 0;
   for (const p of papers.value) {
     attemptsByPaper.value[p.id] = await listPaperAttempts(p.id);
   }
@@ -158,6 +166,7 @@ async function deleteAttempt(attemptId: string) {
       <template #actions>
         <UButton to="/import" icon="i-lucide-download" label="导入题库" />
         <UButton
+          v-if="hasBanks"
           to="/papers/create"
           color="neutral"
           variant="outline"
