@@ -105,6 +105,12 @@ const router = createRouter({
       meta: { title: '错题本' },
     },
     {
+      path: '/wrong-questions/export',
+      name: 'wrong-export',
+      component: () => import('../pages/ExportWrongBookPage.vue'),
+      meta: { title: '导出错题本', back: '/wrong-questions' },
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: () => import('../pages/SettingsPage.vue'),

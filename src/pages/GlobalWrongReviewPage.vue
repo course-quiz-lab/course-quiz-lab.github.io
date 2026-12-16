@@ -124,6 +124,10 @@ function questionIndex(item: WrongBookItem) {
 function goToPaper() {
   router.push('/papers');
 }
+
+function goToExport() {
+  router.push('/wrong-questions/export');
+}
 </script>
 
 <template>
@@ -132,6 +136,15 @@ function goToPaper() {
     description="汇总所有试卷中的错题，按题目去重并保留最近一次作答。"
   >
     <template #header-actions>
+      <UButton
+        icon="i-lucide-download"
+        label="导出错题"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        :disabled="wrongItems.length === 0"
+        @click="goToExport"
+      />
       <UButton
         icon="i-lucide-play"
         label="开始练习"
